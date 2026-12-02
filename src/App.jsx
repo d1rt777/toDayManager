@@ -3,10 +3,11 @@ import Calendar from './components/Calendar';
 import Chart from './components/Chart';
 import DayModal from './components/DayModal';
 import PlanCard from './components/PlanCard';
+import StatsLists from './components/StatsLists';
 import { Icon } from './components/Icons';
 import { useStore } from './hooks/useStore';
 import { useMedia } from './hooks/useMedia';
-import { JOB_COLORS, HAPPY, monthLabel, dk, uid, shiftsOn, timeLabel, newItem, initItems, initShifts } from './utils';
+import { JOB_COLORS, HAPPY, monthLabel, dk, uid, shiftsOn, timeLabel, newItem, initItems, initShifts, periodLabel } from './utils';
 
 const ALL = ['cal', 'tasks', 'stats', 'set'];
 const NAV = { cal: Icon.cal, tasks: Icon.tasks, stats: Icon.stats, set: Icon.gear };
@@ -31,7 +32,7 @@ export default function App() {
   const ready = tasks.filter(t => t.done).sort((a, b) => b.doneAt - a.doneAt).slice(0, 30);
   const toggle = id => setTasks(a => a.map(t => t.id === id ? { ...t, done: !t.done, doneAt: !t.done ? Date.now() : undefined } : t));
   const del = id => setTasks(a => a.filter(t => t.id !== id));
-  const create = e => { e.preventDefault(); if (!text.trim()) return; setTasks(a => [{ id: uid(), text: text.trim(), done: false }, ...a]); setText(''); };
+  const create = e => { e.preventDefault(); if (!text.trim()) return; setTasks(a => [{ id: uid(), text: text.trim(), done: false, createdAt: Date.now() }, ...a]); setText(''); };
   const addTo = () => { if (!text.trim()) return; setItems(a => [...a, newItem({ name: text.trim(), date: sel, color: JOB_COLORS[a.length % JOB_COLORS.length] })]); setText(''); };
   const selShifts = shiftsOn(sel, items, shifts);
   const recurring = items.filter(i => i.repeat !== 'none');
@@ -69,7 +70,9 @@ export default function App() {
             <div className="chart"><Chart filter={filter} tasks={tasks} /></div>
             <div className="filter"><h3>Фильтр</h3>
               <div className="fopts">{[['day', 'день'], ['week', 'неделя'], ['month', 'месяц'], ['year', 'год']].map(([f, l]) => <button key={f} className={filter === f ? 'on' : ''} onClick={() => setFilter(f)}>{l}</button>)}</div>
+              <div className="plabel">{periodLabel(filter)}</div>
             </div>
+          <StatsLists tasks={tasks} filter={filter} />
           </>}
           {cur === 'set' && <div className="set">
             <h3>Акцентный цвет</h3>

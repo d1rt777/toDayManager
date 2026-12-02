@@ -223,3 +223,16 @@ select.inp{height:42px}
   .mmain{flex:none;overflow:visible;padding:4px 2px 0}
   .close{top:8px;right:12px}
 }
+
+/* списки в аналитике */
+.plabel{margin-top:16px;font-size:13px;color:var(--muted)}
+.slist{background:var(--bg);border-radius:24px;padding:20px 24px}
+.slist h3{font-size:16px;display:flex;align-items:center;gap:10px;margin-bottom:16px}
+.cnt{font-size:12px;font-weight:normal;color:#aab3c5;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:2px 8px}
+.srow{display:flex;align-items:center;gap:12px;font-size:14px;margin-bottom:14px}
+.srow:last-child{margin-bottom:0}
+.sdot{flex:none;width:14px;height:14px;border:1px solid #fff;border-radius:50%}
+.srow.ok .sdot{background:#fff}
+.srow.ok .st{text-decoration:line-through}
+.st{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sd{color:var(--muted);font-size:12px;white-space:nowrap}

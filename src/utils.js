@@ -73,3 +73,18 @@ export const monthLabel = d => {
   const s = d.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' }).replace(/\s*г\.$/, '');
   return s[0].toUpperCase() + s.slice(1);
 };
+
+// Границы периода статистики в мс: [от, до). Совпадают с интервалами графика
+export const periodRange = (filter, now = new Date()) => {
+  const y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
+  if (filter === 'day') return [new Date(y, m, d).getTime(), new Date(y, m, d + 1).getTime()];
+  if (filter === 'week') return [new Date(y, m, d - 6).getTime(), new Date(y, m, d + 1).getTime()];
+  if (filter === 'month') return [new Date(y, m, 1).getTime(), new Date(y, m + 1, 1).getTime()];
+  return [new Date(y, 0, 1).getTime(), new Date(y + 1, 0, 1).getTime()];
+};
+export const periodLabel = filter => ({
+  day: 'сегодня',
+  week: 'последние 7 дней',
+  month: monthLabel(new Date()).toLowerCase(),
+  year: new Date().getFullYear() + ' год'
+})[filter];
