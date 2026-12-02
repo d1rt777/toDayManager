@@ -7,7 +7,7 @@ export default function PlanCard({ item, onChange, onDelete }) {
     <div className="job">
       <div className="jobhd">
         <span className="jc" style={{ background: item.color }} />
-        <input className="inp" placeholder="Название (например, Офис, Спортзал)" value={item.name} onChange={e => onChange({ name: e.target.value })} />
+        <input className="inp" placeholder="Название" value={item.name} onChange={e => onChange({ name: e.target.value })} />
         <button type="button" className="x" onClick={remove} aria-label="Удалить">×</button>
       </div>
       <RepeatFields item={item} onChange={onChange} showDate />
