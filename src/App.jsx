@@ -2,18 +2,19 @@ import { useState, useEffect } from 'react';
 import Calendar from './components/Calendar';
 import Chart from './components/Chart';
 import DayModal from './components/DayModal';
-import JobCard from './components/JobCard';
+import PlanCard from './components/PlanCard';
 import { Icon } from './components/Icons';
 import { useStore } from './hooks/useStore';
-import { COLORS, JOB_COLORS, HAPPY, monthLabel, dk, uid, shiftsOn, initJobs, initShifts } from './utils';
+import { JOB_COLORS, HAPPY, monthLabel, dk, uid, shiftsOn, timeLabel, newItem, initItems, initShifts } from './utils';
+
+const TABS = ['cal', 'stats', 'set'];
 
 export default function App() {
   const [tasks, setTasks] = useStore('todo.tasks', () => []);
-  const [plans, setPlans] = useStore('todo.plans', () => []);
+  const [items, setItems] = useStore('todo.items', initItems);
   const [accent, setAccent] = useStore('todo.accent', () => 0);
-  const [jobs, setJobs] = useStore('todo.jobs', initJobs);
   const [shifts, setShifts] = useStore('todo.shifts', initShifts);
-  const [tab, setTab] = useState('cal'), [filter, setFilter] = useState('month');
+  const [tab, setTab] = useState('cal'), [dir, setDir] = useState(1), [filter, setFilter] = useState('month');
   const [month, setMonth] = useState(() => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), 1); });
   const [sel, setSel] = useState(dk(new Date())), [modal, setModal] = useState(false);
   const [q, setQ] = useState(''), [text, setText] = useState(''), [hi, setHi] = useState(0);
@@ -25,11 +26,12 @@ export default function App() {
   const toggle = id => setTasks(a => a.map(t => t.id === id ? { ...t, done: !t.done, doneAt: !t.done ? Date.now() : undefined } : t));
   const del = id => setTasks(a => a.filter(t => t.id !== id));
   const create = e => { e.preventDefault(); if (!text.trim()) return; setTasks(a => [{ id: uid(), text: text.trim(), done: false }, ...a]); setText(''); };
-  const addTo = () => { if (!text.trim()) return; setPlans(p => [...p, { id: uid(), text: text.trim(), date: sel, color: COLORS[p.length % COLORS.length] }]); setText(''); };
-  const selPlans = plans.filter(p => p.date === sel);
-  const selShifts = shiftsOn(sel, jobs, shifts);
-  const addJob = () => setJobs(a => [...a, { id: uid(), name: '', color: JOB_COLORS[a.length % JOB_COLORS.length], days: [true, true, true, true, true, false, false], start: '09:00', end: '18:00' }]);
-  const deleteJob = id => { setJobs(a => a.filter(j => j.id !== id)); setShifts(o => Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith(id + ':')))); };
+  const addTo = () => { if (!text.trim()) return; setItems(a => [...a, newItem({ name: text.trim(), date: sel, color: JOB_COLORS[a.length % JOB_COLORS.length] })]); setText(''); };
+  const selShifts = shiftsOn(sel, items, shifts);
+  const recurring = items.filter(i => i.repeat !== 'none');
+  const addRecurring = () => setItems(a => [...a, newItem({ color: JOB_COLORS[a.length % JOB_COLORS.length], repeat: 'week', days: [true, true, true, true, true, false, false], start: '09:00', end: '18:00' })]);
+  const deleteItem = id => { setItems(a => a.filter(x => x.id !== id)); setShifts(o => Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith(id + ':')))); };
+  const go = k => { setDir(TABS.indexOf(k) >= TABS.indexOf(tab) ? 1 : -1); setTab(k); };
   const isToday = sel === dk(new Date());
   const shift = n => setMonth(m => new Date(m.getFullYear(), m.getMonth() + n, 1));
   const Row = ({ t }) => <div className="task">
@@ -40,15 +42,14 @@ export default function App() {
   return (
     <main>
       <section className="left">
-        <div className="screen">
+        <div className={'screen ' + (dir > 0 ? 'in-r' : 'in-l')} key={tab}>
           {tab === 'cal' && <>
-            <Calendar month={month} plans={plans} sel={sel} shiftsOn={k => shiftsOn(k, jobs, shifts)} onPick={k => { setSel(k); setModal(true); }} />
+            <Calendar month={month} sel={sel} shiftsOn={k => shiftsOn(k, items, shifts)} onPick={k => { setSel(k); setModal(true); }} />
             <div className="mnav"><button onClick={() => shift(-1)} aria-label="Предыдущий месяц">‹</button>{monthLabel(month)}<button onClick={() => shift(1)} aria-label="Следующий месяц">›</button></div>
             <div className="plans">
               <h3>{isToday ? 'Планы на сегодня' : 'Планы на ' + sel.split('-').reverse().join('.')}</h3>
-              {selShifts.map(({ job, shift }) => <div key={job.id} className={'shift ' + shift.status}><i style={{ background: job.color }} />{job.name || 'Без названия'}: {shift.status === 'off' ? 'отменено' : shift.start + '–' + shift.end}{shift.status === 'changed' ? ' (изменено)' : ''}</div>)}
-              {selPlans.length === 0 && <div className="empty">Ничего не запланировано</div>}
-              {selPlans.map(p => <div className="plan" key={p.id}><span className="c" style={{ background: p.color }} />{p.text}</div>)}
+              {selShifts.length === 0 && <div className="empty">Ничего не запланировано</div>}
+              {selShifts.map(({ item, shift: sh }) => <div key={item.id} className={'shift ' + sh.status}><i style={{ background: item.color }} /><span>{item.name || 'Без названия'}</span><em>{sh.status === 'off' ? 'отменено' : timeLabel(sh) + (sh.status === 'changed' ? ' (изменено)' : '')}</em></div>)}
             </div>
           </>}
           {tab === 'stats' && <>
@@ -61,13 +62,14 @@ export default function App() {
             <h3>Акцентный цвет</h3>
             <div className="sw">{ACC.map((c, i) => <button key={i} className={accent === i ? 'on' : ''} style={{ background: c[0] }} onClick={() => setAccent(i)} aria-label={'Акцент ' + (i + 1)} />)}</div>
             <h3>Работа и постоянные планы</h3>
-            {jobs.length === 0 && <div className="empty" style={{ textAlign: 'left' }}>Пока ничего нет. Добавьте работу или постоянный план: они появятся в календаре цветным кружком в углу дня.</div>}
-            {jobs.map(j => <JobCard key={j.id} job={j} onChange={patch => setJobs(a => a.map(x => x.id === j.id ? { ...x, ...patch } : x))} onDelete={() => deleteJob(j.id)} />)}
-            <button className="btn blue" onClick={addJob}>+ Добавить работу / постоянный план</button>
+            {recurring.length === 0 && <div className="empty" style={{ textAlign: 'left' }}>Пока ничего нет. Добавьте работу или постоянный план: он появится в календаре цветным кружком в углу дня.</div>}
+            {recurring.map(it => <PlanCard key={it.id} item={it} onChange={patch => setItems(a => a.map(x => x.id === it.id ? { ...x, ...patch } : x))} onDelete={() => deleteItem(it.id)} />)}
+            <button className="btn blue" onClick={addRecurring}>+ Добавить работу / постоянный план</button>
           </div>}
         </div>
         <nav className="nav">
-          {[['cal', Icon.cal], ['stats', Icon.stats], ['set', Icon.gear]].map(([k, ic]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} aria-label={{ cal: 'Календарь', stats: 'Статистика', set: 'Настройки' }[k]}>{ic}</button>)}
+          <span className="ind" style={{ transform: `translateX(${TABS.indexOf(tab) * 78}px)` }} />
+          {[['cal', Icon.cal], ['stats', Icon.stats], ['set', Icon.gear]].map(([k, ic]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => go(k)} aria-label={{ cal: 'Календарь', stats: 'Статистика', set: 'Настройки' }[k]}>{ic}</button>)}
         </nav>
       </section>
 
@@ -99,7 +101,7 @@ export default function App() {
           </form>
         </div>
       </section>
-      {modal && <DayModal date={sel} plans={plans} setPlans={setPlans} jobs={jobs} shifts={shifts} setShifts={setShifts} onClose={() => setModal(false)} />}
+      {modal && <DayModal date={sel} items={items} setItems={setItems} shifts={shifts} setShifts={setShifts} onClose={() => setModal(false)} />}
     </main>
   );
 }
