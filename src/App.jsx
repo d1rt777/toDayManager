@@ -5,9 +5,12 @@ import DayModal from './components/DayModal';
 import PlanCard from './components/PlanCard';
 import { Icon } from './components/Icons';
 import { useStore } from './hooks/useStore';
+import { useMedia } from './hooks/useMedia';
 import { JOB_COLORS, HAPPY, monthLabel, dk, uid, shiftsOn, timeLabel, newItem, initItems, initShifts } from './utils';
 
-const TABS = ['cal', 'stats', 'set'];
+const ALL = ['cal', 'tasks', 'stats', 'set'];
+const NAV = { cal: Icon.cal, tasks: Icon.tasks, stats: Icon.stats, set: Icon.gear };
+const LABELS = { cal: 'Календарь', tasks: 'Задачи', stats: 'Статистика', set: 'Настройки' };
 
 export default function App() {
   const [tasks, setTasks] = useStore('todo.tasks', () => []);
@@ -15,6 +18,9 @@ export default function App() {
   const [accent, setAccent] = useStore('todo.accent', () => 0);
   const [shifts, setShifts] = useStore('todo.shifts', initShifts);
   const [tab, setTab] = useState('cal'), [dir, setDir] = useState(1), [filter, setFilter] = useState('month');
+  const mobile = useMedia('(max-width: 860px)');
+  const tabs = mobile ? ALL : ALL.filter(t => t !== 'tasks');
+  const cur = tabs.includes(tab) ? tab : 'cal';
   const [month, setMonth] = useState(() => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), 1); });
   const [sel, setSel] = useState(dk(new Date())), [modal, setModal] = useState(false);
   const [q, setQ] = useState(''), [text, setText] = useState(''), [hi, setHi] = useState(0);
@@ -31,7 +37,7 @@ export default function App() {
   const recurring = items.filter(i => i.repeat !== 'none');
   const addRecurring = () => setItems(a => [...a, newItem({ color: JOB_COLORS[a.length % JOB_COLORS.length], repeat: 'week', days: [true, true, true, true, true, false, false], start: '09:00', end: '18:00' })]);
   const deleteItem = id => { setItems(a => a.filter(x => x.id !== id)); setShifts(o => Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith(id + ':')))); };
-  const go = k => { setDir(TABS.indexOf(k) >= TABS.indexOf(tab) ? 1 : -1); setTab(k); };
+  const go = k => { setDir(tabs.indexOf(k) >= tabs.indexOf(cur) ? 1 : -1); setTab(k); };
   const isToday = sel === dk(new Date());
   const shift = n => setMonth(m => new Date(m.getFullYear(), m.getMonth() + n, 1));
   const Row = ({ t }) => <div className="task">
@@ -39,11 +45,18 @@ export default function App() {
     <button className="x" onClick={() => del(t.id)} aria-label="Удалить задачу">×</button>
   </div>;
 
+  const navEl = (
+    <nav className={'nav' + (mobile ? ' mobile' : '')}>
+      <span className="ind" style={{ '--i': tabs.indexOf(cur) }} />
+      {tabs.map(k => <button key={k} className={cur === k ? 'on' : ''} onClick={() => go(k)} aria-label={LABELS[k]}>{NAV[k]}</button>)}
+    </nav>
+  );
+
   return (
     <main>
-      <section className="left">
-        <div className={'screen ' + (dir > 0 ? 'in-r' : 'in-l')} key={tab}>
-          {tab === 'cal' && <>
+      {(!mobile || cur !== 'tasks') && <section className="left">
+        <div className={'screen ' + (dir > 0 ? 'in-r' : 'in-l')} key={cur}>
+          {cur === 'cal' && <>
             <Calendar month={month} sel={sel} shiftsOn={k => shiftsOn(k, items, shifts)} onPick={k => { setSel(k); setModal(true); }} />
             <div className="mnav"><button onClick={() => shift(-1)} aria-label="Предыдущий месяц">‹</button>{monthLabel(month)}<button onClick={() => shift(1)} aria-label="Следующий месяц">›</button></div>
             <div className="plans">
@@ -52,13 +65,13 @@ export default function App() {
               {selShifts.map(({ item, shift: sh }) => <div key={item.id} className={'shift ' + sh.status}><i style={{ background: item.color }} /><span>{item.name || 'Без названия'}</span><em>{sh.status === 'off' ? 'отменено' : timeLabel(sh) + (sh.status === 'changed' ? ' (изменено)' : '')}</em></div>)}
             </div>
           </>}
-          {tab === 'stats' && <>
+          {cur === 'stats' && <>
             <div className="chart"><Chart filter={filter} tasks={tasks} /></div>
             <div className="filter"><h3>Фильтр</h3>
               <div className="fopts">{[['day', 'день'], ['week', 'неделя'], ['month', 'месяц'], ['year', 'год']].map(([f, l]) => <button key={f} className={filter === f ? 'on' : ''} onClick={() => setFilter(f)}>{l}</button>)}</div>
             </div>
           </>}
-          {tab === 'set' && <div className="set">
+          {cur === 'set' && <div className="set">
             <h3>Акцентный цвет</h3>
             <div className="sw">{ACC.map((c, i) => <button key={i} className={accent === i ? 'on' : ''} style={{ background: c[0] }} onClick={() => setAccent(i)} aria-label={'Акцент ' + (i + 1)} />)}</div>
             <h3>Работа и постоянные планы</h3>
@@ -67,13 +80,10 @@ export default function App() {
             <button className="btn blue" onClick={addRecurring}>+ Добавить работу / постоянный план</button>
           </div>}
         </div>
-        <nav className="nav">
-          <span className="ind" style={{ transform: `translateX(${TABS.indexOf(tab) * 78}px)` }} />
-          {[['cal', Icon.cal], ['stats', Icon.stats], ['set', Icon.gear]].map(([k, ic]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => go(k)} aria-label={{ cal: 'Календарь', stats: 'Статистика', set: 'Настройки' }[k]}>{ic}</button>)}
-        </nav>
-      </section>
+        {!mobile && navEl}
+      </section>}
 
-      <section className="right">
+      {(!mobile || cur === 'tasks') && <section className={'right' + (mobile ? (dir > 0 ? ' in-r' : ' in-l') : '')}>
         <div className="top">
           <div className="tasks">
             <div className="hd"><h3>Задачи</h3><input className="search" type="text" value={q} onChange={e => setQ(e.target.value)} aria-label="Поиск задач" /></div>
@@ -100,7 +110,8 @@ export default function App() {
             </div>
           </form>
         </div>
-      </section>
+      </section>}
+      {mobile && navEl}
       {modal && <DayModal date={sel} items={items} setItems={setItems} shifts={shifts} setShifts={setShifts} onClose={() => setModal(false)} />}
     </main>
   );
