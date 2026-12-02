@@ -2,17 +2,17 @@ import { useState, useEffect } from 'react';
 import Calendar from './components/Calendar';
 import Chart from './components/Chart';
 import DayModal from './components/DayModal';
+import JobCard from './components/JobCard';
 import { Icon } from './components/Icons';
 import { useStore } from './hooks/useStore';
-import { COLORS, HAPPY, WD, monthLabel, dk, uid, seedTasks, seedPlans, defaultSchedule, shiftFor } from './utils';
+import { COLORS, JOB_COLORS, HAPPY, monthLabel, dk, uid, shiftsOn, initJobs, initShifts } from './utils';
 
 export default function App() {
-  const [tasks, setTasks] = useStore('todo.tasks', seedTasks);
-  const [plans, setPlans] = useStore('todo.plans', seedPlans);
+  const [tasks, setTasks] = useStore('todo.tasks', () => []);
+  const [plans, setPlans] = useStore('todo.plans', () => []);
   const [accent, setAccent] = useStore('todo.accent', () => 0);
-  const [schedule, setSchedule] = useStore('todo.schedule', defaultSchedule);
-  const [overrides, setOverrides] = useStore('todo.overrides', () => ({}));
-  const shiftOf = k => shiftFor(k, schedule, overrides);
+  const [jobs, setJobs] = useStore('todo.jobs', initJobs);
+  const [shifts, setShifts] = useStore('todo.shifts', initShifts);
   const [tab, setTab] = useState('cal'), [filter, setFilter] = useState('month');
   const [month, setMonth] = useState(() => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), 1); });
   const [sel, setSel] = useState(dk(new Date())), [modal, setModal] = useState(false);
@@ -27,7 +27,9 @@ export default function App() {
   const create = e => { e.preventDefault(); if (!text.trim()) return; setTasks(a => [{ id: uid(), text: text.trim(), done: false }, ...a]); setText(''); };
   const addTo = () => { if (!text.trim()) return; setPlans(p => [...p, { id: uid(), text: text.trim(), date: sel, color: COLORS[p.length % COLORS.length] }]); setText(''); };
   const selPlans = plans.filter(p => p.date === sel);
-  const selShift = shiftOf(sel);
+  const selShifts = shiftsOn(sel, jobs, shifts);
+  const addJob = () => setJobs(a => [...a, { id: uid(), name: '', color: JOB_COLORS[a.length % JOB_COLORS.length], days: [true, true, true, true, true, false, false], start: '09:00', end: '18:00' }]);
+  const deleteJob = id => { setJobs(a => a.filter(j => j.id !== id)); setShifts(o => Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith(id + ':')))); };
   const isToday = sel === dk(new Date());
   const shift = n => setMonth(m => new Date(m.getFullYear(), m.getMonth() + n, 1));
   const Row = ({ t }) => <div className="task">
@@ -40,11 +42,11 @@ export default function App() {
       <section className="left">
         <div className="screen">
           {tab === 'cal' && <>
-            <Calendar month={month} plans={plans} sel={sel} shiftOf={shiftOf} onPick={k => { setSel(k); setModal(true); }} />
+            <Calendar month={month} plans={plans} sel={sel} shiftsOn={k => shiftsOn(k, jobs, shifts)} onPick={k => { setSel(k); setModal(true); }} />
             <div className="mnav"><button onClick={() => shift(-1)} aria-label="Предыдущий месяц">‹</button>{monthLabel(month)}<button onClick={() => shift(1)} aria-label="Следующий месяц">›</button></div>
             <div className="plans">
               <h3>{isToday ? 'Планы на сегодня' : 'Планы на ' + sel.split('-').reverse().join('.')}</h3>
-              {selShift && <div className={'shift ' + selShift.status}>{schedule.name || 'Работа'}: {selShift.status === 'off' ? 'отменена' : selShift.start + '–' + selShift.end}{selShift.status === 'changed' ? ' (изменена)' : ''}</div>}
+              {selShifts.map(({ job, shift }) => <div key={job.id} className={'shift ' + shift.status}><i style={{ background: job.color }} />{job.name || 'Без названия'}: {shift.status === 'off' ? 'отменено' : shift.start + '–' + shift.end}{shift.status === 'changed' ? ' (изменено)' : ''}</div>)}
               {selPlans.length === 0 && <div className="empty">Ничего не запланировано</div>}
               {selPlans.map(p => <div className="plan" key={p.id}><span className="c" style={{ background: p.color }} />{p.text}</div>)}
             </div>
@@ -58,18 +60,10 @@ export default function App() {
           {tab === 'set' && <div className="set">
             <h3>Акцентный цвет</h3>
             <div className="sw">{ACC.map((c, i) => <button key={i} className={accent === i ? 'on' : ''} style={{ background: c[0] }} onClick={() => setAccent(i)} aria-label={'Акцент ' + (i + 1)} />)}</div>
-            <h3>График работы</h3>
-            <input className="inp" placeholder="Название (например, Офис, Студия)" value={schedule.name} onChange={e => setSchedule(s => ({ ...s, name: e.target.value }))} />
-            <div className="wdays">{WD.map((w, i) => <button key={w} type="button" className={schedule.days[i] ? 'on' : ''} onClick={() => setSchedule(s => ({ ...s, days: s.days.map((v, j) => j === i ? !v : v) }))}>{w}</button>)}</div>
-            <div className="row">
-              <label className="tl">с<input type="time" className="inp" value={schedule.start} onChange={e => setSchedule(s => ({ ...s, start: e.target.value }))} /></label>
-              <label className="tl">до<input type="time" className="inp" value={schedule.end} onChange={e => setSchedule(s => ({ ...s, end: e.target.value }))} /></label>
-            </div>
-            <h3>Данные</h3>
-            <div className="row">
-              <button className="btn" onClick={() => { setTasks(seedTasks()); setPlans(seedPlans()); }}>Загрузить примеры</button>
-              <button className="btn red" onClick={() => { setTasks([]); setPlans([]); setOverrides({}); }}>Очистить всё</button>
-            </div>
+            <h3>Работа и постоянные планы</h3>
+            {jobs.length === 0 && <div className="empty" style={{ textAlign: 'left' }}>Пока ничего нет. Добавьте работу или постоянный план: они появятся в календаре цветным кружком в углу дня.</div>}
+            {jobs.map(j => <JobCard key={j.id} job={j} onChange={patch => setJobs(a => a.map(x => x.id === j.id ? { ...x, ...patch } : x))} onDelete={() => deleteJob(j.id)} />)}
+            <button className="btn blue" onClick={addJob}>+ Добавить работу / постоянный план</button>
           </div>}
         </div>
         <nav className="nav">
@@ -105,7 +99,7 @@ export default function App() {
           </form>
         </div>
       </section>
-      {modal && <DayModal date={sel} plans={plans} setPlans={setPlans} schedule={schedule} overrides={overrides} setOverrides={setOverrides} onClose={() => setModal(false)} />}
+      {modal && <DayModal date={sel} plans={plans} setPlans={setPlans} jobs={jobs} shifts={shifts} setShifts={setShifts} onClose={() => setModal(false)} />}
     </main>
   );
 }
