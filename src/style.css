@@ -478,7 +478,7 @@ textarea::placeholder {
 
 .set {
     background: var(--bg);
-    border-radius: 24px;
+    border-radius: 10px;
     padding: 24px;
     display: flex;
     flex-direction: column;
